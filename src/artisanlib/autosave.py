@@ -106,7 +106,7 @@ class autosaveDlg(ArtisanDialog):
         pathButton.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.pathEdit = QLineEdit(self.aw.qmc.autosavepath)
         self.pathEdit.setStyleSheet(line_edit_style(self.aw.app.darkmode))
-        self.pathEdit.setToolTip(QApplication.translate('Tooltip', 'Sets the directory to store batch profiles when using the letter [a]'))
+        self.pathEdit.setToolTip(QApplication.translate('Tooltip', 'Profile folder. Use autosave fields such as Roasts/~title/~yyyy. Missing folders are created when saving.'))
         pathButton.clicked.connect(self.getpath)
 
         pathAlsoButton = ArtisanMinorPushButton(QApplication.translate('Button','Path'),
@@ -116,7 +116,7 @@ class autosaveDlg(ArtisanDialog):
         pathAlsoButton.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.pathAlsoEdit = QLineEdit(self.aw.qmc.autosavealsopath)
         self.pathAlsoEdit.setStyleSheet(line_edit_style(self.aw.app.darkmode))
-        self.pathAlsoEdit.setToolTip(QApplication.translate('Tooltip', 'Sets the directory to store the save also files'))
+        self.pathAlsoEdit.setToolTip(QApplication.translate('Tooltip', 'Additional file folder. Supports autosave fields such as ~title. Leave blank to use the profile folder.'))
         pathAlsoButton.clicked.connect(self.getalsopath)
 
         # this intermediate layout is needed to add the 'addtorecentfiles' checkbox into the existing grid layout.

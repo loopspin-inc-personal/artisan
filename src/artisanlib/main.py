@@ -13217,7 +13217,7 @@ class ApplicationWindow(QMainWindow):
 
     #replace autosave delimited fields with the corresponding value
     #previewmode 0=not preview, 1=preview for while recording, 2=preview for while not recording
-    def parseAutosaveprefix(self, fn:str='', previewmode:int=0) -> str:
+    def parseAutosaveprefix(self, fn:str='', previewmode:int=0, *, folder:bool=False) -> str:
         try:
             #single, leading delimiter for the fields
             fieldDelim = '~'  #note this value is hard coded in autosavefields
@@ -13228,6 +13228,8 @@ class ApplicationWindow(QMainWindow):
 
             # when there are no tildes simply add the date for backward compatibility and return.
             if fieldDelim not in fn:
+                if folder:
+                    return fn
                 return f"{fn}_{self.qmc.roastdate.toString('yy-MM-dd_hhmm')}"
 
             #create the autosave filename
@@ -13425,6 +13427,10 @@ class ApplicationWindow(QMainWindow):
                 ('effroast',f"{cp['KWH_roast_per_green_kg']}" if 'KWH_roast_per_green_kg' in cp else '0'),
                 ]
 
+            if folder:
+                from artisanlib.autosave_paths import expand_autosave_path
+                return expand_autosave_path(fn, fields)
+
             _ignorecase = re.IGNORECASE  # @UndefinedVariable
             #text between single quotes ' will show only when recording or for preview recording
             fn = re.sub(fr'{onDelim}([^{onDelim}]+){onDelim}',
@@ -13443,10 +13449,17 @@ class ApplicationWindow(QMainWindow):
             #fn = self.removeDisallowedFilenameChars(str(fn))
             #fn = fn.strip()
         except Exception as e: # pylint: disable=broad-except
+            if folder:
+                raise
             _log.exception(e)
             _, _, exc_tb = sys.exc_info()
             self.qmc.adderror((QApplication.translate('Error Message', 'Error:') + ' parseAutosaveprefix() {0}').format(str(e)),getattr(exc_tb, 'tb_lineno', '?'))
         return fn
+
+    def prepareAutosavePath(self, template:str) -> str:
+        directory = Path(self.parseAutosaveprefix(template, folder=True)).absolute()
+        directory.mkdir(parents=True, exist_ok=True)
+        return str(directory)
 
     def autosave(self, filename:str) -> None:
         if self.qmc.autosaveimageformat == 'PDF':
@@ -13485,35 +13498,34 @@ class ApplicationWindow(QMainWindow):
                 elif self.qmc.batchprefix != '':
                     prefix += self.qmc.batchprefix
                 filename = self.generateFilename(prefix=prefix)
-                filename_path = os.path.join(self.qmc.autosavepath,filename)
-                oldDir = str(QDir.current())
-                res = QDir.setCurrent(self.qmc.autosavepath)
-                if res:
-                    #write
-                    pf = self.getProfile(generate_hash=True)
-                    # pf should not be modified before saving anymore this would break its hash
-                    self.plusAddPath(cast(dict[str, Any], pf), filename_path)
-                    serialize(filename_path, cast(dict[str, Any], pf))
-                    self.sendmessage(QApplication.translate('Message','Profile {0} saved in: {1}').format(filename,self.qmc.autosavepath))
-                    self.setCurrentFile(filename_path,self.qmc.autosaveaddtorecentfilesflag)
-                    self.qmc.fileCleanSignal.emit()
-                else:
-                    self.sendmessage(QApplication.translate('Message','Autosave path does not exist. Autosave failed.'))
-                #restore dirs
-                QDir.setCurrent(oldDir)
+                directory = self.prepareAutosavePath(self.qmc.autosavepath)
+                pf = self.getProfile(generate_hash=True)
+                # pf should not be modified before saving anymore this would break its hash
+                stem, extension = os.path.splitext(filename)
+                number = 0
+                while True:
+                    filename_path = os.path.join(directory,filename)
+                    try:
+                        # Claim the name atomically, even if another instance saves concurrently.
+                        serialize(filename_path, cast(dict[str, Any], pf), exclusive=True)
+                        break
+                    except FileExistsError:
+                        number += 1
+                        filename = f'{stem} ({number}){extension}'
+                self.plusAddPath(cast(dict[str, Any], pf), filename_path)
+                self.sendmessage(QApplication.translate('Message','Profile {0} saved in: {1}').format(filename,directory))
+                self.setCurrentFile(filename_path,self.qmc.autosaveaddtorecentfilesflag)
+                self.qmc.fileCleanSignal.emit()
                 # file might be autosaved but not uploaded to plus yet (no DROP registered). This needs to be indicated by a red plus icon
                 try:
                     self.updatePlusStatus()
                 except Exception as e: # pylint: disable=broad-except
                     _log.exception(e)
-                # autosave "other" (eg. PDF) even if autosavepath is empty
+                # An empty Save Also path uses the resolved profile directory.
                 if self.qmc.autosaveimage and not self.qmc.flagon:
-                    if self.qmc.autosavealsopath != '':
-                        other_filename_path = os.path.join(self.qmc.autosavealsopath,filename)
-                    elif self.qmc.autosavepath != '':
-                        other_filename_path = os.path.join(self.qmc.autosavepath,filename)
-                    else:
-                        return None # no path set
+                    if self.qmc.autosavealsopath and self.qmc.autosavealsopath != self.qmc.autosavepath:
+                        directory = self.prepareAutosavePath(self.qmc.autosavealsopath)
+                    other_filename_path = os.path.join(directory,filename)
                     if other_filename_path.endswith('.alog'):
                         other_filename_path = other_filename_path[0:-5]
                     self.autosave(other_filename_path)
@@ -13521,6 +13533,7 @@ class ApplicationWindow(QMainWindow):
             _log.exception(e)
             _, _, exc_tb = sys.exc_info()
             self.qmc.adderror((QApplication.translate('Error Message', 'Error:') + ' automaticsave() {0}').format(str(e)),getattr(exc_tb, 'tb_lineno', '?'))
+            return None
         return filename
 
     @pyqtSlot()
@@ -17394,7 +17407,7 @@ class ApplicationWindow(QMainWindow):
                             name_also = QFileInfo(filename).fileName()
                         path_also = QDir()
                         if self.qmc.autosavealsopath != '':
-                            path_also.setPath(self.qmc.autosavealsopath)
+                            path_also.setPath(self.prepareAutosavePath(self.qmc.autosavealsopath))
                         else:
                             path_also.setPath(QFileInfo(filename).path())
                         filename_also = path_also.absoluteFilePath(name_also)

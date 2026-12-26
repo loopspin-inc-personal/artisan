@@ -1978,6 +1978,63 @@ class TestSliderLCDeditStyle:
         assert 'color: grey' in result
 
 
+class TestAutosavePaths:
+    def test_duplicate_autosaves_keep_previous_profiles(self, tmp_path:Path) -> None:
+        from artisanlib.util import deserialize
+        aw = Mock()
+        aw.qmc.autosavepath = str(tmp_path)
+        aw.prepareAutosavePath.return_value = str(tmp_path)
+        aw.generateFilename.return_value = 'lot.1.alog'
+        aw.qmc.flagon = False
+        aw.qmc.autosaveimage = True
+        aw.qmc.autosavealsopath = ''
+        names = ['lot.1.alog', 'lot.1 (1).alog', 'lot.1 (2).alog']
+        for index, name in enumerate(names):
+            aw.getProfile.return_value = {'batch': index}
+            assert ApplicationWindow.automaticsave(aw, False) == name
+            path = tmp_path / name
+            aw.setCurrentFile.assert_called_with(str(path), aw.qmc.autosaveaddtorecentfilesflag)
+            aw.plusAddPath.assert_called_with({'batch': index}, str(path))
+            aw.autosave.assert_called_with(str(path.with_suffix('')))
+        for index, name in enumerate(names):
+            assert deserialize(str(tmp_path / name)) == {'batch': index}
+
+    @pytest.mark.parametrize(('value','expected'), [
+        ('Brazil Cachoeira', 'Brazil Cachoeira'),
+        ('Café: test/lot\\A?*', 'Café_ test_lot_A__'),
+        ('..', '_'), ('', '_'), ('CON.txt', '_CON.txt'), ('A. ', 'A'),
+        ('~date', '~date'),
+    ])
+    def test_field_stays_in_one_folder(self, tmp_path:Path, value:str, expected:str) -> None:
+        from artisanlib.autosave_paths import expand_autosave_path
+        fields = [('title',value), ('date','26-12-22'), ('date_long','2026-12-22')]
+        template = tmp_path / "Roaster's coffee" / '~TITLE' / '~date_long_~date'
+        result = expand_autosave_path(str(template), fields)
+        assert Path(result) == tmp_path / "Roaster's coffee" / expected / '2026-12-22_26-12-22'
+
+    def test_create_and_reuse_directory(self, tmp_path:Path) -> None:
+        aw = Mock()
+        directory = tmp_path / 'Roasts' / 'Brazil' / '2026'
+        aw.parseAutosaveprefix.return_value = str(directory)
+        template = str(tmp_path / 'Roasts' / '~title' / '~yyyy')
+        for _ in range(2):
+            assert ApplicationWindow.prepareAutosavePath(aw,template) == str(directory)
+            aw.parseAutosaveprefix.assert_called_with(template,folder=True)
+            assert directory.is_dir()
+
+    def test_plain_folder_has_no_date_suffix(self, tmp_path:Path) -> None:
+        assert ApplicationWindow.parseAutosaveprefix(Mock(),str(tmp_path),folder=True) == str(tmp_path)
+
+    def test_file_blocking_folder_is_preserved(self, tmp_path:Path) -> None:
+        aw = Mock()
+        path = tmp_path / 'Roasts'
+        path.write_text('keep',encoding='utf-8')
+        aw.parseAutosaveprefix.return_value = str(path)
+        with pytest.raises(FileExistsError):
+            ApplicationWindow.prepareAutosavePath(aw,str(path))
+        assert path.read_text(encoding='utf-8') == 'keep'
+
+
 class TestRemoveDisallowedFilenameChars:
     """Test removeDisallowedFilenameChars static method."""
 

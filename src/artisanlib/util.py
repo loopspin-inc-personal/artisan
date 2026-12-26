@@ -1429,9 +1429,8 @@ def computeDeltas(
 
 
 #Write object to file
-def serialize(filename:str, obj:dict[str, Any]) -> None:
-    fn = filename
-    with open(fn, 'w+', encoding='utf-8') as f:
+def serialize(filename:str, obj:dict[str, Any], *, exclusive:bool = False) -> None:
+    with open(filename, 'x' if exclusive else 'w+', encoding='utf-8') as f:
         f.write(repr(obj))
 
 
