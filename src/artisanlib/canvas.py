@@ -73,6 +73,7 @@ from artisanlib.util import (to_ascii, uchr, fill_gaps, deltaLabelPrefix, deltaL
         abbrevString, scaleFloat2String, is_proper_temp, weight_units, render_weight, volume_units, float2float, timearray2index,
         events_internal_to_external_value, events_external_to_internal_value, smooth_list, computeDeltas, debugLogLevelActive)
 from artisanlib.time import ArtisanTime
+from artisanlib.live_phases import LivePhaseBar
 #from artisanlib.filters import LiveMedian
 from artisanlib.dialogs import (DesignerSplineNodesDlg, ArtisanMessageBox, artisan_information, artisan_question,
     artisan_confirm_save_dialog, artisan_confirmation_dialog)
@@ -263,7 +264,7 @@ class tgraphcanvas(QObject):
         'decay_weights', 'temp_decay_weights', 'flavorlabels', 'flavors', 'flavors_total_correction', 'flavorstartangle', 'flavoraspect', 'flavorchart_plotf', 'flavorchart_angles', 'flavorchart_plot', 'flavorchart_background_plot',
         'flavorchart_fill', 'flavorchart_labels', 'flavorchart_total', 'mode', 'mode_tempsliders', 'errorlog', 'default_delay', 'delay', 'min_delay', 'extra_event_sampling_delay',
         'phases_fahrenheit_defaults', 'phases_celsius_defaults', 'phases', 'phasesbuttonflag', 'phasesfromBackgroundflag', 'watermarksflag', 'step100temp', 'phasesLCDflag',
-        'phasesLCDmode', 'phasesLCDmode_l', 'phasesLCDmode_all', 'statisticsflags', 'statisticsmode', 'AUCbegin', 'AUCbase', 'AUCbaseFlag', 'AUCtarget', 'AUCbackground',
+        'phasesLCDmode', 'phasesLCDmode_l', 'phasesLCDmode_all', 'statisticsflags', 'live_phases', 'live_phase_bar', 'statisticsmode', 'AUCbegin', 'AUCbase', 'AUCbaseFlag', 'AUCtarget', 'AUCbackground',
         'AUCtargetFlag', 'AUCguideFlag', 'AUClcdFlag', 'AUCLCDmode', 'AUCvalue', 'AUCsinceFCs', 'AUCguideTime', 'AUCshowFlag', 'statisticstimes', 'device', 'device_logging',
         'device_log_file_name', 'device_log_file', 'phidget_dataRatesStrings', 'phidget_dataRatesValues', 'phidget1048_types', 'phidget1048_async', 'phidget1048_changeTriggers',
         'phidget1048_changeTriggersValues', 'phidget1048_changeTriggersStrings', 'phidget1048_dataRate', 'phidget1045_async', 'phidget1045_changeTrigger', 'phidget1045_changeTriggersValues',
@@ -644,6 +645,8 @@ class tgraphcanvas(QObject):
         # NOTE: stat. flavors not used anymore. The code has been removed.
         #       statisticsflags[5] area is not used anymore
         self.statisticsflags:list[int] = [1,1,0,1,0,0,1]
+        self.live_phases:bool = False
+        self.live_phase_bar = LivePhaseBar()
         self.statisticsmode:int = 1 # one of 0: standard computed values, 1: roast properties, 2: total energy/CO2 data, 3: just roast energy/CO2 data
 
         # Area Under Curve (AUC)
@@ -5676,6 +5679,10 @@ class tgraphcanvas(QObject):
                             ts = 0
 
                     self.setLCDtime(ts)
+                    if self.live_phases and not self.timeindex[6] and self.timeindex[0] >= 0:
+                        self.live_phase_bar.refresh(self, tx)
+                    elif not self.live_phase_bar.isHidden():
+                        self.live_phase_bar.hide()
             except Exception as e: # pylint: disable=broad-except
                 _log.exception(e)
             finally:
@@ -7779,6 +7786,7 @@ class tgraphcanvas(QObject):
 
         if not self.checkSaved():
             return False
+        self.live_phase_bar.hide()
 
         # restore and clear extra device settings which might have been created on loading a profile with different extra devices settings configuration
         self.aw.restoreExtraDeviceSettingsBackup()
@@ -13500,6 +13508,7 @@ class tgraphcanvas(QObject):
                 else:
                     self.threadserver.terminatingSignal.connect(self.OffMonitorCloseDownIgnoreAlwaysON)
                 self.flagon = False
+                self.live_phase_bar.hide()
 
                 self.getMeterReads()
 
@@ -14094,6 +14103,7 @@ class tgraphcanvas(QObject):
             self.aw.enableSaveActions()
             self.aw.resetCurveVisibilities()
             self.flagstart = False
+            self.live_phase_bar.hide()
             self.aw.buttonSTARTSTOP.setStyleSheet(push_button_style(bool(self.aw.simulator), 'STOP',
                 min_height=self.aw.main_button_min_height,
                 min_width=self.aw.main_button_min_width,
@@ -15097,6 +15107,7 @@ class tgraphcanvas(QObject):
                                 self.timeindex[6] = max(0,len(self.timex)-1)
                             else:
                                 return
+                        self.live_phase_bar.hide()
                         if self.BTcurve or self.ETcurve:
                             temp = (self.temp2[self.timeindex[6]] if self.BTcurve else self.temp1[self.timeindex[6]])
                             if is_proper_temp(temp):
