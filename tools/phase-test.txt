@@ -1,0 +1,19 @@
+Artisan Phase Test - Windows x64
+Local experimental build with separate preferences.
+
+Keep this folder together. Run ArtisanPhaseTest.exe directly.
+This copy defaults to Documents/Artisan Phase Test.
+It does not install or register as the handler for roast files.
+
+Try a simulation
+1. Choose Config > Mode > Expert.
+2. Choose Tools > Simulator and select Sample roast.alog from this folder.
+3. Confirm Simulator is active before using ON and START.
+4. Mark CHARGE, DRY END, and FC START to follow the three phases.
+5. Mark DROP and click OFF to finish.
+
+Builds that include the live phase bar enable it by default.
+Toggle it under Config > Statistics > Live phase bar.
+
+Use copies of profiles when testing. Saving a file you open can change that file.
+This local build has not been tested with roasting hardware.
