@@ -1349,6 +1349,18 @@ class MenuShortCutsDisabled:
 #################### MAIN APPLICATION WINDOW ###########################################
 ########################################################################################
 
+class SliderDockHandle(QFrame):
+    """Leave a draggable margin above the sliders without a native title strip."""
+
+    @override
+    def sizeHint(self) -> QSize:
+        return QSize(8, 8)
+
+    @override
+    def minimumSizeHint(self) -> QSize:
+        return self.sizeHint()
+
+
 class UI_MODE(IntEnum):
     EXPERT = 1
     DEFAULT = 2
@@ -3614,7 +3626,11 @@ class ApplicationWindow(QMainWindow):
 
         self.splitter.setSizePolicy(QSizePolicy.Policy.Expanding,QSizePolicy.Policy.Expanding)
 
-        level3layout.addWidget(self.splitter)
+        graph_layout = QVBoxLayout()
+        graph_layout.setSpacing(0)
+        graph_layout.addWidget(self.qmc.live_phase_bar)
+        graph_layout.addWidget(self.splitter)
+        level3layout.addLayout(graph_layout,1)
 
         level3layout.setSpacing(0)
         level3layout.setContentsMargins(0,0,0,0)
@@ -3826,7 +3842,10 @@ class ApplicationWindow(QMainWindow):
 
         self.sliderDock = QDockWidget()
         self.sliderDock.setObjectName('sliderDock') # object is needed to have saveState() working
-#        self.sliderDock.setWindowTitle(QApplication.translate('Tab','Sliders'))
+        handle = SliderDockHandle()
+        handle.setCursor(Qt.CursorShape.SizeAllCursor)
+        handle.setToolTip(QApplication.translate('Tooltip', 'Drag to move sliders or double-click to dock or undock'))
+        self.sliderDock.setTitleBarWidget(handle)
         self.sliderDock.setWidget(self.sliderFrame)
         self.sliderFrame.setSizePolicy(QSizePolicy.Policy.Fixed,QSizePolicy.Policy.Ignored)
         self.sliderDock.setAllowedAreas(Qt.DockWidgetArea.LeftDockWidgetArea|Qt.DockWidgetArea.RightDockWidgetArea)
@@ -6387,6 +6406,9 @@ class ApplicationWindow(QMainWindow):
             self.qmc.palette['messages'] = '#585656' #'#000000'
         self.sendmessage('', append=False)
 
+        handle = self.sliderDock.titleBarWidget()
+        if handle is not None:
+            handle.setStyleSheet(f'background-color: {rgba_colorname2argb_colorname(canvas_color)}; border: none;')
         self.sliderFrame.setStyleSheet(artisan_slider_frame_style(
             self.qmc.palette['messages'],
             rgba_colorname2argb_colorname(title_color),
@@ -18455,6 +18477,7 @@ class ApplicationWindow(QMainWindow):
 #--- END GROUP events
 
             #restore statistics
+            self.qmc.live_phases = toBool(settings.value('LivePhaseBar',False))
             if settings.contains('Statistics'):
                 self.qmc.statisticsflags = [toInt(x) for x in toList(settings.value('Statistics',self.qmc.statisticsflags))]
                 # extend statisticsflag len to the full size (for backward compatibility)
@@ -20490,6 +20513,7 @@ class ApplicationWindow(QMainWindow):
             self.settingsSetValue(settings, default_settings, 'autoFCs',self.qmc.autoFCsFlag, read_defaults)
             #save statistics
             self.settingsSetValue(settings, default_settings, 'Statistics',self.qmc.statisticsflags, read_defaults)
+            self.settingsSetValue(settings, default_settings, 'LivePhaseBar',self.qmc.live_phases, read_defaults)
             self.settingsSetValue(settings, default_settings, 'AnalysisResultsLoc',[toFloat(x) for x in list(self.qmc.analysisresultsloc)[:2]], read_defaults)
             self.settingsSetValue(settings, default_settings, 'SegmentResultsLoc',[toFloat(x) for x in list(self.qmc.segmentresultsloc)[:2]], read_defaults)
             self.settingsSetValue(settings, default_settings, 'analysisstartchoice',self.qmc.analysisstartchoice, read_defaults)

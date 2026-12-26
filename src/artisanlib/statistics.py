@@ -103,6 +103,11 @@ class StatisticsDlg(ArtisanResizeablDialog):
         flagsLayout.addWidget(self.dt,0,2)
         flagsLayout.addWidget(self.ror,0,3)
         flagsLayout.addWidget(self.area,0,4)
+        self.live_phase_check = QCheckBox(QApplication.translate('CheckBox','Live phase bar'))
+        self.live_phase_check.setChecked(self.aw.qmc.live_phases)
+        self.live_phase_check.setToolTip(QApplication.translate('Tooltip',
+            'Show phase times and shares of elapsed roast time from CHARGE until DROP'))
+        flagsLayout.addWidget(self.live_phase_check,1,0,1,5)
 
         #AUC
         beginlabel =QLabel(QApplication.translate('Label', 'From'))
@@ -507,6 +512,9 @@ class StatisticsDlg(ArtisanResizeablDialog):
     @pyqtSlot()
     @override
     def accept(self) -> None:
+        self.aw.qmc.live_phases = self.live_phase_check.isChecked()
+        if not self.aw.qmc.live_phases:
+            self.aw.qmc.live_phase_bar.hide()
         self.aw.qmc.AUCtarget = self.targetedit.value()
         self.aw.qmc.AUCtargetFlag = self.targetFlag.isChecked()
         self.aw.qmc.AUCguideFlag = self.guideFlag.isChecked()
